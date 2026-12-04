@@ -48,7 +48,11 @@ public class Vulkan {
         public static final boolean ENABLE_VALIDATION_LAYERS = false;
 //    public static final boolean ENABLE_VALIDATION_LAYERS = true;
 
-    public static final boolean DYNAMIC_RENDERING = true;
+    // Riftoptimizer-Vulkan: decided at runtime in DeviceManager.createLogicalDevice().
+    // true  -> VK_KHR_dynamic_rendering (desktop GPUs, modern mobile drivers)
+    // false -> legacy VkRenderPass/VkFramebuffer path (older mobile GPUs e.g. Adreno 6xx on Vulkan 1.1)
+    // Can be forced to legacy with -Dvulkanmod.legacyRenderPass=true
+    public static boolean DYNAMIC_RENDERING = true;
 
     public static final Set<String> VALIDATION_LAYERS;
 
@@ -64,8 +68,10 @@ public class Vulkan {
         }
     }
 
+    // Only the swapchain is strictly required. dynamic_rendering and synchronization2
+    // are enabled opportunistically in DeviceManager when the device exposes them.
     public static final Set<String> REQUIRED_DEVICE_EXTENSIONS = Set.of(
-            "VK_KHR_dynamic_rendering", "VK_KHR_synchronization2", "VK_KHR_swapchain"
+            "VK_KHR_swapchain"
     );
 
     public static long window;
@@ -496,4 +502,3 @@ public class Vulkan {
         }
     }
 }
-
