@@ -55,6 +55,12 @@ public class Renderer {
 
     private static boolean swapChainUpdate = false;
 
+    // Riftoptimizer-Vulkan (Android/Turnip workaround): the driver crashes inside vkQueueSubmit the first time
+    // a previously presented swapchain image is re-acquired and the acquire semaphore is waited on by the submit.
+    // So the image is acquired with a fence instead, which the host waits on, and the submit does not wait on
+    // an acquire semaphore. Disable with -Dvulkanmod.hostAcquire=false.
+    private static final boolean HOST_ACQUIRE = !"false".equalsIgnoreCase(System.getProperty("vulkanmod.hostAcquire"));
+
     public static void initRenderer() {
         INSTANCE = new Renderer();
         INSTANCE.init();
@@ -89,6 +95,7 @@ public class Renderer {
     private ArrayList<Long> imageAvailableSemaphores;
     private ArrayList<Long> renderFinishedSemaphores;
     private ArrayList<Long> inFlightFences;
+    private ArrayList<Long> acquireFences;
     private List<CommandPool.CommandBuffer> transferCbs;
 
     private Framebuffer boundFramebuffer;
@@ -186,6 +193,7 @@ public class Renderer {
 
         imageAvailableSemaphores = new ArrayList<>(framesNum);
         inFlightFences = new ArrayList<>(framesNum);
+        acquireFences = new ArrayList<>(framesNum);
 
         try (MemoryStack stack = stackPush()) {
             VkSemaphoreCreateInfo semaphoreInfo = VkSemaphoreCreateInfo.calloc(stack);
@@ -195,20 +203,27 @@ public class Renderer {
             fenceInfo.sType(VK_STRUCTURE_TYPE_FENCE_CREATE_INFO);
             fenceInfo.flags(VK_FENCE_CREATE_SIGNALED_BIT);
 
+            // Acquire fences start unsignaled: they are signaled by vkAcquireNextImageKHR
+            VkFenceCreateInfo acquireFenceInfo = VkFenceCreateInfo.calloc(stack);
+            acquireFenceInfo.sType(VK_STRUCTURE_TYPE_FENCE_CREATE_INFO);
+
             LongBuffer pImageAvailableSemaphore = stack.mallocLong(1);
             LongBuffer pRenderFinishedSemaphore = stack.mallocLong(1);
             LongBuffer pFence = stack.mallocLong(1);
+            LongBuffer pAcquireFence = stack.mallocLong(1);
 
             for (int i = 0; i < framesNum; i++) {
 
                 if (vkCreateSemaphore(device, semaphoreInfo, null, pImageAvailableSemaphore) != VK_SUCCESS
-                    || vkCreateFence(device, fenceInfo, null, pFence) != VK_SUCCESS) {
+                    || vkCreateFence(device, fenceInfo, null, pFence) != VK_SUCCESS
+                    || vkCreateFence(device, acquireFenceInfo, null, pAcquireFence) != VK_SUCCESS) {
 
                     throw new RuntimeException("Failed to create synchronization objects for the frame: " + i);
                 }
 
                 imageAvailableSemaphores.add(pImageAvailableSemaphore.get(0));
                 inFlightFences.add(pFence.get(0));
+                acquireFences.add(pAcquireFence.get(0));
             }
 
             for (int i = 0; i < swapChain.getImagesNum(); ++i) {
@@ -274,9 +289,23 @@ public class Renderer {
             if (swapChain.hasImages()) {
                 IntBuffer pImageIndex = stack.mallocInt(1);
                 long semaphore = imageAvailableSemaphores.get(currentFrame);
+                long acquireFence = acquireFences.get(currentFrame);
 
-                int vkResult = vkAcquireNextImageKHR(device, swapChain.getId(), VUtil.UINT64_MAX,
+                int vkResult;
+                if (HOST_ACQUIRE) {
+                    vkResult = vkAcquireNextImageKHR(device, swapChain.getId(), VUtil.UINT64_MAX,
+                                                     VK_NULL_HANDLE, acquireFence, pImageIndex);
+
+                    // The fence is only signaled when the acquire succeeded
+                    if (vkResult == VK_SUCCESS || vkResult == VK_SUBOPTIMAL_KHR) {
+                        vkWaitForFences(device, acquireFence, true, VUtil.UINT64_MAX);
+                        vkResetFences(device, acquireFence);
+                    }
+                }
+                else {
+                    vkResult = vkAcquireNextImageKHR(device, swapChain.getId(), VUtil.UINT64_MAX,
                                                      semaphore, VK_NULL_HANDLE, pImageIndex);
+                }
 
                 if (vkResult == VK_SUBOPTIMAL_KHR || vkResult == VK_ERROR_OUT_OF_DATE_KHR || swapChainUpdate) {
                     swapChainUpdate = true;
@@ -345,6 +374,7 @@ public class Renderer {
         try {
             StringBuilder sb = new StringBuilder();
             sb.append("[dbg] ").append(where).append(" #").append(++dbgSubmitCount)
+              .append(" hostAcquire=").append(HOST_ACQUIRE)
               .append(" frame=").append(currentFrame)
               .append(" img=").append(imageIndex)
               .append(" acquired=").append(swapChain.isAcquired())
@@ -389,8 +419,10 @@ public class Renderer {
             int totalWaitSemaphores = waitSemaphoreCount;
 
             // Swapchain has an acquired image,
-            // the corresponding acquire operation has to be waited before running this command buffer
-            if (swapChain.isAcquired()) {
+            // the corresponding acquire operation has to be waited before running this command buffer.
+            // With HOST_ACQUIRE the host has already waited for it (acquire fence), so no semaphore wait.
+            boolean waitAcquireSemaphore = swapChain.isAcquired() && !HOST_ACQUIRE;
+            if (waitAcquireSemaphore) {
                 totalWaitSemaphores += 1;
             }
 
@@ -403,7 +435,7 @@ public class Renderer {
                 waitDstStageMask.put(i, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT);
             }
 
-            if (swapChain.isAcquired()) {
+            if (waitAcquireSemaphore) {
                 waitSemaphores.put(totalWaitSemaphores - 1, imageAvailableSemaphores.get(currentFrame));
                 waitDstStageMask.put(totalWaitSemaphores - 1, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
             }
@@ -596,6 +628,11 @@ public class Renderer {
     }
 
     void waitForSwapChain() {
+        // With HOST_ACQUIRE the acquire has already been waited on the host and the
+        // acquire semaphore is never signaled, so there is nothing to wait for here.
+        if (HOST_ACQUIRE)
+            return;
+
         vkResetFences(device, inFlightFences.get(currentFrame));
 
 //        constexpr VkPipelineStageFlags t=VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -666,6 +703,10 @@ public class Renderer {
         for (int i = 0; i < framesNum; ++i) {
             vkDestroyFence(device, inFlightFences.get(i), null);
             vkDestroySemaphore(device, imageAvailableSemaphores.get(i), null);
+
+            if (acquireFences != null && i < acquireFences.size()) {
+                vkDestroyFence(device, acquireFences.get(i), null);
+            }
         }
 
         for (int i = 0; i < swapChain.getImagesNum(); ++i) {
