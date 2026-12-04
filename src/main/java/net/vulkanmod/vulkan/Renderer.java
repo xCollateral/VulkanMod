@@ -101,6 +101,9 @@ public class Renderer {
     private boolean recordingCmds = false;
     int recursion = 0;
 
+    // Riftoptimizer-Vulkan debug: counts queue submissions for the [dbg] log lines
+    private static long dbgSubmitCount = 0;
+
     MainPass mainPass;
 
     private final List<Runnable> onResizeCallbacks = new ObjectArrayList<>();
@@ -336,6 +339,44 @@ public class Renderer {
         p.push("Post_rendering");
     }
 
+    // Riftoptimizer-Vulkan debug: log everything handed to vkQueueSubmit right before the call,
+    // so that the last [dbg] line in latestlog.txt shows what was submitted when the driver crashes.
+    private void dbgLogSubmit(String where, VkSubmitInfo info, long fence) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            sb.append("[dbg] ").append(where).append(" #").append(++dbgSubmitCount)
+              .append(" frame=").append(currentFrame)
+              .append(" img=").append(imageIndex)
+              .append(" acquired=").append(swapChain.isAcquired())
+              .append(" cb=0x").append(Long.toHexString(currentCmdBuffer.address()))
+              .append(" fence=0x").append(Long.toHexString(fence));
+
+            sb.append(" waits=[");
+            int waitCount = info.waitSemaphoreCount();
+            LongBuffer waits = info.pWaitSemaphores();
+            for (int i = 0; waits != null && i < waitCount; i++) {
+                if (i > 0) sb.append(',');
+                sb.append("0x").append(Long.toHexString(waits.get(i)));
+            }
+            sb.append("]");
+
+            sb.append(" signals=[");
+            int signalCount = info.signalSemaphoreCount();
+            LongBuffer signals = info.pSignalSemaphores();
+            for (int i = 0; signals != null && i < signalCount; i++) {
+                if (i > 0) sb.append(',');
+                sb.append("0x").append(Long.toHexString(signals.get(i)));
+            }
+            sb.append("]");
+
+            sb.append(" cbCount=").append(info.commandBufferCount());
+
+            Initializer.LOGGER.info(sb.toString());
+        } catch (Throwable t) {
+            Initializer.LOGGER.info("[dbg] log failed: " + t);
+        }
+    }
+
     private void submitFrame() {
         try (MemoryStack stack = stackPush()) {
             int vkResult;
@@ -380,6 +421,8 @@ public class Renderer {
             }
 
             vkResetFences(device, inFlightFences.get(currentFrame));
+
+            dbgLogSubmit("submitFrame", submitInfo, inFlightFences.get(currentFrame));
 
             if ((vkResult = vkQueueSubmit(DeviceManager.getGraphicsQueue().vkQueue(), submitInfo, inFlightFences.get(currentFrame))) != VK_SUCCESS) {
                 vkResetFences(device, inFlightFences.get(currentFrame));
@@ -457,6 +500,9 @@ public class Renderer {
             waitFences();
 
             vkResetFences(device, inFlightFences.get(currentFrame));
+
+            dbgLogSubmit("flushCmds", submitInfo, inFlightFences.get(currentFrame));
+
             if ((vkResult = vkQueueSubmit(DeviceManager.getGraphicsQueue().vkQueue(), submitInfo, inFlightFences.get(currentFrame))) != VK_SUCCESS) {
                 vkResetFences(device, inFlightFences.get(currentFrame));
                 throw new RuntimeException("Failed to submit draw command buffer: %s".formatted(VkResult.decode(vkResult)));
