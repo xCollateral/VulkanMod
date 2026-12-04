@@ -40,7 +40,10 @@ dependencies {
 	includeModule("fabric-transitive-access-wideners-v1")
 }
 
-project.ext.lwjglVersion = "3.3.3"
+// Mobile (Zalith/Pojav) ships LWJGL 3.3.6-snapshot as core. Bundled modules must
+// match it: 3.3.3 structs reference Struct.UNSAFE, which no longer exists in 3.3.6
+// (NoSuchFieldError: VkApplicationInfo ... 'sun.misc.Unsafe UNSAFE').
+project.ext.lwjglVersion = "3.3.6"
 project.ext.jomlVersion = "1.10.4"
 project.ext.winNatives = "natives-windows"
 project.ext.linuxNatives = "natives-linux"
