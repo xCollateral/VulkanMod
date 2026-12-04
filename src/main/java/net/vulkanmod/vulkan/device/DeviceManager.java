@@ -204,6 +204,15 @@ public abstract class DeviceManager {
             createInfo.pNext(deviceVulkan11Features);
             createInfo.pNext(deviceVulkan12Features);
 
+            // Riftoptimizer-Vulkan: pick the render path at runtime.
+            // Devices without VK_KHR_dynamic_rendering (e.g. many Adreno 6xx drivers, Vulkan 1.1)
+            // fall back to the legacy VkRenderPass/VkFramebuffer path.
+            boolean legacyForced = Boolean.getBoolean("vulkanmod.legacyRenderPass");
+            Vulkan.DYNAMIC_RENDERING = !legacyForced && device.hasExtension("VK_KHR_dynamic_rendering");
+            Initializer.LOGGER.info("Render path: {} on {} (Vulkan {})",
+                                    Vulkan.DYNAMIC_RENDERING ? "dynamic rendering" : "legacy render pass",
+                                    device.deviceName, device.vkVersion);
+
             if (Vulkan.DYNAMIC_RENDERING) {
                 VkPhysicalDeviceDynamicRenderingFeaturesKHR dynamicRenderingFeaturesKHR = VkPhysicalDeviceDynamicRenderingFeaturesKHR.calloc(stack);
                 dynamicRenderingFeaturesKHR.sType$Default();
@@ -213,6 +222,14 @@ public abstract class DeviceManager {
             }
 
             HashSet<String> enabledExtensions = new HashSet<>(Vulkan.REQUIRED_DEVICE_EXTENSIONS);
+
+            if (Vulkan.DYNAMIC_RENDERING) {
+                enabledExtensions.add("VK_KHR_dynamic_rendering");
+            }
+
+            if (device.hasExtension("VK_KHR_synchronization2")) {
+                enabledExtensions.add("VK_KHR_synchronization2");
+            }
 
             if (device.hasExtension("VK_KHR_portability_subset")) {
                 enabledExtensions.add("VK_KHR_portability_subset");
@@ -369,6 +386,10 @@ public abstract class DeviceManager {
             } else {
                 stringBuilder.append("Unsupported extension: %s\n".formatted(unsupportedExtensions));
             }
+
+            stringBuilder.append("\t\tdynamic_rendering: %s, synchronization2: %s\n".formatted(
+                    device.hasExtension("VK_KHR_dynamic_rendering"),
+                    device.hasExtension("VK_KHR_synchronization2")));
         }
 
         return stringBuilder.toString();

@@ -7,6 +7,7 @@ import org.lwjgl.util.shaderc.Shaderc;
 import org.lwjgl.util.shaderc.ShadercIncludeResolveI;
 import org.lwjgl.util.shaderc.ShadercIncludeResult;
 import org.lwjgl.util.shaderc.ShadercIncludeResultReleaseI;
+import org.lwjgl.vulkan.VK10;
 import org.lwjgl.vulkan.VK12;
 
 import java.io.IOException;
@@ -23,7 +24,7 @@ import static org.lwjgl.system.MemoryUtil.memASCII;
 import static org.lwjgl.util.shaderc.Shaderc.*;
 
 public class SpirvCompiler {
-    private static final boolean DEBUG = true;
+    private static final boolean DEBUG = false;
     private static final boolean OPTIMIZATIONS = false;
 
     private static long compiler;
@@ -59,7 +60,14 @@ public class SpirvCompiler {
         if (DEBUG)
             shaderc_compile_options_set_generate_debug_info(options);
 
-        shaderc_compile_options_set_target_env(options, shaderc_env_version_vulkan_1_2, VK12.VK_API_VERSION_1_2);
+        // Mobile drivers (Turnip/Adreno 6xx) often expose only Vulkan 1.0, which cannot consume the
+        // SPIR-V 1.5 that a Vulkan 1.2 target produces. Vulkan 1.0 env emits SPIR-V 1.0 which every
+        // driver accepts. Override with -Dvulkanmod.spirv=1.2 if a shader needs newer features.
+        if ("1.2".equals(System.getProperty("vulkanmod.spirv"))) {
+            shaderc_compile_options_set_target_env(options, shaderc_env_version_vulkan_1_2, VK12.VK_API_VERSION_1_2);
+        } else {
+            shaderc_compile_options_set_target_env(options, shaderc_env_version_vulkan_1_0, VK10.VK_API_VERSION_1_0);
+        }
         shaderc_compile_options_set_include_callbacks(options, SHADER_INCLUDER, SHADER_RELEASER, pUserData);
 
         Shaderc.shaderc_compile_options_set_auto_bind_uniforms(options, true);

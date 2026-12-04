@@ -40,27 +40,37 @@ dependencies {
 	includeModule("fabric-transitive-access-wideners-v1")
 }
 
-project.ext.lwjglVersion = "3.3.3"
+// Mobile (Zalith/Pojav) ships LWJGL 3.3.6-snapshot as core. Bundled modules must
+// match it: 3.3.3 structs reference Struct.UNSAFE, which no longer exists in 3.3.6.
+project.ext.lwjglVersion = "3.3.6"
 project.ext.jomlVersion = "1.10.4"
 project.ext.winNatives = "natives-windows"
 project.ext.linuxNatives = "natives-linux"
+project.ext.linuxArmNatives = "natives-linux-arm64"
 project.ext.macosNatives = "natives-macos"
 project.ext.macosArmNatives = "natives-macos-arm64"
 
 dependencies {
 	include(implementation("org.lwjgl:lwjgl-vulkan:$lwjglVersion"))
 
-	ext.includeNatives = { name ->
+	// shaderc / spirv-cross: the official linux-arm64 natives are glibc builds that need
+	// libstdc++.so.6, which Android does not have (UnsatisfiedLinkError on libshaderc.so).
+	// For these two, the arm64 .so files are built for Android (bionic, static libc++) by CI
+	// and shipped as resources at linux/arm64/org/lwjgl/<module>/ instead.
+	ext.includeNatives = { name, androidBuilt ->
 		include(implementation("$name:$lwjglVersion"))
 		include(runtimeOnly("$name:$lwjglVersion:$winNatives"))
 		include(runtimeOnly("$name:$lwjglVersion:$linuxNatives"))
+		if (!androidBuilt) {
+			include(runtimeOnly("$name:$lwjglVersion:$linuxArmNatives"))
+		}
 		include(runtimeOnly("$name:$lwjglVersion:$macosNatives"))
 		include(runtimeOnly("$name:$lwjglVersion:$macosArmNatives"))
 	}
 
-	includeNatives("org.lwjgl:lwjgl-vma")
-	includeNatives("org.lwjgl:lwjgl-shaderc")
-	includeNatives("org.lwjgl:lwjgl-spvc")
+	includeNatives("org.lwjgl:lwjgl-vma", false)
+	includeNatives("org.lwjgl:lwjgl-shaderc", true)
+	includeNatives("org.lwjgl:lwjgl-spvc", true)
 
 	//MoltenVK
 	include(runtimeOnly("org.lwjgl:lwjgl-vulkan:$lwjglVersion:$macosNatives"))
@@ -80,9 +90,6 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 java {
-	// Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
-	// if it is present.
-	// If you remove this line, sources will not be generated.
 	withSourcesJar()
 
 	sourceCompatibility = JavaVersion.VERSION_21
@@ -104,11 +111,6 @@ publishing {
 		}
 	}
 
-	// See https://docs.gradle.org/current/userguide/publishing_maven.html for information on how to set up publishing.
 	repositories {
-		// Add repositories to publish to here.
-		// Notice: This block does NOT have the same function as the block in the top level.
-		// The repositories here will be used for publishing your artifact, not for
-		// retrieving dependencies.
 	}
 }
