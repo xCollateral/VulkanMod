@@ -1,0 +1,98 @@
+name: build
+on: [push, workflow_dispatch]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: microsoft
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache Android natives
+        id: natcache
+        uses: actions/cache@v4
+        with:
+          path: android-natives
+          key: android-natives-shaderc-2024.4-spvc-1.3.280-v1
+
+      - name: Build Android natives (shaderc + SPIRV-Cross, bionic, static libc++)
+        if: steps.natcache.outputs.cache-hit != 'true'
+        run: |
+          set -euxo pipefail
+          NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}}"
+          TC="$NDK/build/cmake/android.toolchain.cmake"
+          STRIP="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+          COMMON="-G Ninja -DCMAKE_TOOLCHAIN_FILE=$TC -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release -DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384"
+          mkdir -p android-natives
+
+          git clone --depth 1 --branch v2024.4 https://github.com/google/shaderc
+          (cd shaderc && python3 utils/git-sync-deps)
+          cmake -S shaderc -B build-shaderc $COMMON \
+            -DSHADERC_SKIP_TESTS=ON -DSHADERC_SKIP_EXAMPLES=ON -DSHADERC_SKIP_COPYRIGHT_CHECK=ON \
+            -DSPIRV_SKIP_TESTS=ON -DSPIRV_SKIP_EXECUTABLES=ON -DSKIP_GLSLANG_INSTALL=ON \
+            -DSKIP_SPIRV_TOOLS_INSTALL=ON -DSKIP_GOOGLETEST_INSTALL=ON -DENABLE_GLSLANG_BINARIES=OFF
+          cmake --build build-shaderc --target shaderc_shared -j"$(nproc)"
+          cp "$(find build-shaderc -name 'libshaderc_shared.so' | head -n1)" android-natives/libshaderc.so
+
+          git clone --depth 1 --branch vulkan-sdk-1.3.280.0 https://github.com/KhronosGroup/SPIRV-Cross
+          cmake -S SPIRV-Cross -B build-spvc $COMMON \
+            -DSPIRV_CROSS_SHARED=ON -DSPIRV_CROSS_STATIC=OFF -DSPIRV_CROSS_CLI=OFF -DSPIRV_CROSS_ENABLE_TESTS=OFF
+          cmake --build build-spvc -j"$(nproc)"
+          cp "$(find build-spvc -name 'libspirv-cross-c-shared.so' | head -n1)" android-natives/libspirv-cross.so
+
+          "$STRIP" --strip-unneeded android-natives/*.so
+
+      - name: Verify natives are Android-compatible
+        run: |
+          set -eu
+          for f in android-natives/libshaderc.so android-natives/libspirv-cross.so; do
+            test -s "$f"
+            readelf -h "$f" | grep -q AArch64
+            readelf -d "$f" | grep NEEDED
+            if readelf -d "$f" | grep -E 'libstdc\+\+|libgcc_s'; then echo "::error::$f depends on glibc libstdc++"; exit 1; fi
+          done
+
+      - name: Add natives to mod resources
+        run: |
+          mkdir -p src/main/resources/linux/arm64/org/lwjgl/shaderc src/main/resources/linux/arm64/org/lwjgl/spvc
+          cp android-natives/libshaderc.so src/main/resources/linux/arm64/org/lwjgl/shaderc/libshaderc.so
+          cp android-natives/libspirv-cross.so src/main/resources/linux/arm64/org/lwjgl/spvc/libspirv-cross.so
+
+      - run: chmod +x ./gradlew && ./gradlew build --no-daemon
+
+      - name: Prepare jar
+        run: |
+          mkdir out
+          cp "$(ls build/libs/*.jar | grep -v sources | head -n1)" out/Riftoptimizer-Vulkan-mobile.jar
+          unzip -l out/Riftoptimizer-Vulkan-mobile.jar | grep -E 'linux/arm64/org/lwjgl/(shaderc|spvc)/'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Riftoptimizer-Vulkan-mobile
+          path: out/Riftoptimizer-Vulkan-mobile.jar
+
+      - uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/mobile-compat'
+        with:
+          tag_name: mobile-v4-android-natives
+          name: Riftoptimizer-Vulkan Mobile v4 (Android natives)
+          prerelease: true
+          fail_on_unmatched_files: true
+          files: out/Riftoptimizer-Vulkan-mobile.jar
+          body: |
+            Minecraft 1.21.11 (Fabric), Zalith/Pojav on Android (arm64).
+
+            Fixes crash #3: `UnsatisfiedLinkError ... libshaderc.so ... library "libstdc++.so.6" not found`.
+            - libshaderc / libspirv-cross are now built for Android (bionic, static libc++) in CI instead of
+              using the glibc linux-arm64 LWJGL builds. This also pre-empts the same crash in spirv-cross.
+            - Shaders now target Vulkan 1.0 / SPIR-V 1.0 so Vulkan-1.0-only drivers (Turnip Adreno 610) accept them.
+            Use together with Riftoptimizer 1.2.6. Not yet verified on a device.
