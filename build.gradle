@@ -47,6 +47,9 @@ project.ext.lwjglVersion = "3.3.6"
 project.ext.jomlVersion = "1.10.4"
 project.ext.winNatives = "natives-windows"
 project.ext.linuxNatives = "natives-linux"
+// Android devices run a Linux aarch64 JVM: without these natives the game crashes with
+// UnsatisfiedLinkError: Failed to locate library: libspirv-cross.so
+project.ext.linuxArmNatives = "natives-linux-arm64"
 project.ext.macosNatives = "natives-macos"
 project.ext.macosArmNatives = "natives-macos-arm64"
 
@@ -57,6 +60,7 @@ dependencies {
 		include(implementation("$name:$lwjglVersion"))
 		include(runtimeOnly("$name:$lwjglVersion:$winNatives"))
 		include(runtimeOnly("$name:$lwjglVersion:$linuxNatives"))
+		include(runtimeOnly("$name:$lwjglVersion:$linuxArmNatives"))
 		include(runtimeOnly("$name:$lwjglVersion:$macosNatives"))
 		include(runtimeOnly("$name:$lwjglVersion:$macosArmNatives"))
 	}
