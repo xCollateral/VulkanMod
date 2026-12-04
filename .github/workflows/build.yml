@@ -15,12 +15,19 @@ jobs:
           distribution: microsoft
           java-version: 21
 
+      - uses: gradle/actions/setup-gradle@v4
+
       - run: chmod +x ./gradlew && ./gradlew build --no-daemon
 
       - name: Prepare jar
         run: |
           mkdir out
           cp "$(ls build/libs/*.jar | grep -v sources | head -n1)" out/Riftoptimizer-Vulkan-mobile.jar
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Riftoptimizer-Vulkan-mobile
+          path: out/Riftoptimizer-Vulkan-mobile.jar
 
       - uses: softprops/action-gh-release@v2
         if: github.ref == 'refs/heads/mobile-compat'
@@ -30,4 +37,8 @@ jobs:
           prerelease: true
           fail_on_unmatched_files: true
           files: out/Riftoptimizer-Vulkan-mobile.jar
-          body: Test build for Minecraft 1.21.11 (Fabric). Not verified on Android yet.
+          body: |
+            Test build for Minecraft 1.21.11 (Fabric), for Zalith/Pojav on Android.
+            Fix: bundled LWJGL modules updated to 3.3.6 to match the launcher
+            (fixes NoSuchFieldError: VkApplicationInfo ... UNSAFE).
+            Not fully verified on Android yet.
