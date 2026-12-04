@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
 import net.vulkanmod.config.gui.render.GuiRenderer;
+import net.vulkanmod.config.gui.util.VGuiConstants;
 import net.vulkanmod.config.option.SwitchOption;
 import net.vulkanmod.vulkan.util.ColorUtil;
 
@@ -29,10 +30,10 @@ public class SwitchOptionWidget extends OptionWidget<SwitchOption> {
         if (this.option.getNewValue()) {
             int x1 = x0 + halfWidth + 2;
 
-            color = ColorUtil.ARGB.pack(0.4f, 0.4f, 0.4f, 1.0f);
+            color = ColorUtil.ARGB.multiplyAlpha(VGuiConstants.COLOR_ACCENT, 0.45f);
             GuiRenderer.fillBox(x0 + 2, y0 + 2, x1 - (x0 + 2) - 1, h1, color);
 
-            color = ColorUtil.ARGB.pack(1.0f, 1.0f, 1.0f, 1.0f);
+            color = VGuiConstants.COLOR_ACCENT;
             GuiRenderer.fillBox(x1, y0 + 2, w1, h1, color);
         } else {
             color = ColorUtil.ARGB.pack(1.0f, 1.0f, 1.0f, 0.4f);

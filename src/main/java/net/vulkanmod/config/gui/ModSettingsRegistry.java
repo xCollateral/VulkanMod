@@ -7,6 +7,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.vulkanmod.Initializer;
+import net.vulkanmod.config.RiftBridge;
 import net.vulkanmod.config.api.VkModSettingsEntryBuilder;
 import net.vulkanmod.config.api.VkModSettingsFactory;
 import net.vulkanmod.config.option.Options;
@@ -21,11 +22,19 @@ public class ModSettingsRegistry {
     private final Set<ModSettingsEntry> modEntries = new ObjectArraySet<>();
 
     ModSettingsRegistry() {
-        ModSettingsEntry vulkanModSettings = new ModSettingsEntry(Component.literal("VulkanMod").withStyle(ChatFormatting.DARK_RED),
+        ModSettingsEntry vulkanModSettings = new ModSettingsEntry(Component.literal("VulkanMod").withStyle(ChatFormatting.DARK_AQUA),
                                                                   () -> Identifier.fromNamespaceAndPath("vulkanmod", "vlogo_transparent.png"),
                                                                   Options::getOptionPages,
                                                                   () -> Initializer.CONFIG.write());
         this.addModEntry(vulkanModSettings);
+
+        // Riftoptimizer pages live in the same screen when the mod is installed
+        if (RiftBridge.isPresent()) {
+            this.addModEntry(new ModSettingsEntry(Component.literal("Riftoptimizer").withStyle(ChatFormatting.AQUA),
+                                                  () -> Identifier.fromNamespaceAndPath("vulkanmod", "vlogo_transparent.png"),
+                                                  RiftBridge::getPages,
+                                                  RiftBridge::save));
+        }
 
         // build and add vulkanmod settings entrypoints
         var entryPointContainers = FabricLoader.getInstance().getEntrypointContainers(CONFIG_ENTRY_POINT_KEY, VkModSettingsFactory.class);
