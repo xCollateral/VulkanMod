@@ -1,0 +1,62 @@
+{
+  "vulkanmod.options.unknown": "不明",
+
+  "vulkanmod.options.pages.video": "ビデオ",
+  "vulkanmod.options.pages.graphics": "グラフィックス",
+  "vulkanmod.options.pages.optimizations": "最適化",
+  "vulkanmod.options.pages.other": "その他",
+
+  "vulkanmod.options.performanceImpact": "パフォーマンスへの影響: %s",
+  "vulkanmod.options.performanceImpact.low": "低",
+  "vulkanmod.options.performanceImpact.medium": "中",
+  "vulkanmod.options.performanceImpact.high": "高",
+
+  "vulkanmod.options.buttons.apply": "適用",
+  "vulkanmod.options.buttons.undo": "元に戻す",
+  "vulkanmod.options.buttons.kofi": "支援する",
+  "vulkanmod.options.buttons.update_available": "アップデートがあります！",
+
+  "vulkanmod.options.advCulling": "高度なチャンクカリング",
+  "vulkanmod.options.advCulling.aggressive": "積極的",
+  "vulkanmod.options.advCulling.conservative": "控えめ",
+  "vulkanmod.options.advCulling.normal": "通常",
+  "vulkanmod.options.advCulling.tooltip": "見えていないチャンクセクションの描画数を減らすことで、パフォーマンスを改善できる可能性のあるカリングアルゴリズムを使用します。",
+
+  "vulkanmod.options.ao.subBlock": "サブブロック",
+  "vulkanmod.options.ao.subBlock.tooltip": "フルブロックでないブロックにも滑らかなライティングを有効にします（実験的機能）。",
+
+  "vulkanmod.options.deviceSelector": "デバイスの選択",
+  "vulkanmod.options.deviceSelector.auto": "自動",
+  "vulkanmod.options.deviceSelector.tooltip": "現在のデバイス",
+
+  "vulkanmod.options.entityCulling": "エンティティカリング",
+  "vulkanmod.options.entityCulling.tooltip": "見えていないセクションにあるエンティティのカリングを有効にします。",
+
+  "vulkanmod.options.frameQueue": "描画キューのサイズ",
+  "vulkanmod.options.frameQueue.tooltip": "値を大きくするとフレームタイムが安定する場合がありますが、入力遅延が増えます。",
+
+  "vulkanmod.options.backfaceCulling": "バックフェイスカリング",
+  "vulkanmod.options.backfaceCulling.tooltip": "見えていないブロックの面をCPUでカリングし、GPUのパフォーマンスを改善します。CPU負荷の増加を防ぐには、インダイレクトドローを有効にしてください。",
+
+  "vulkanmod.options.indirectDraw": "インダイレクトドロー",
+  "vulkanmod.options.indirectDraw.tooltip": "CPU負荷を減らしますが、GPU負荷が増える場合があります。",
+
+  "vulkanmod.options.refreshRate": "フルスクリーンのリフレッシュレート",
+
+  "vulkanmod.options.uniqueOpaqueLayer": "独自の不透明レイヤー",
+  "vulkanmod.options.uniqueOpaqueLayer.tooltip": "パフォーマンスを改善するために、不透明な地形専用の描画レイヤーを使用します。",
+
+  "vulkanmod.options.wayland": "Waylandを使用",
+  "vulkanmod.options.wayland.tooltip": "利用可能な場合はLinuxのWaylandコンポジターを使用します（実験的機能）。再起動が必要です。",
+
+  "vulkanmod.options.windowMode": "ウィンドウモード",
+  "vulkanmod.options.windowMode.windowed": "ウィンドウ",
+  "vulkanmod.options.windowMode.windowedFullscreen": "ウィンドウフルスクリーン",
+
+  "vulkanmod.options.builderThreads": "チャンク構築スレッド数",
+  "vulkanmod.options.builderThreads.auto": "自動",
+
+  "vulkanmod.options.textureAnimations": "テクスチャアニメーション",
+
+  "vulkanmod.options.searchFieldPlaceholder": "グラフィックス設定を検索"
+}
